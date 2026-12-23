@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roleta — Análise Adaptativa Completa</title>
+<style>
+:root{color-scheme:dark;--bg:#0a1220;--panel:#142137;--panel2:#1b2b44;--line:#30445f;--txt:#edf4ff;--muted:#a7b8cf;--blue:#60a5fa;--green:#4ade80;--gold:#fbbf24;--red:#fb7185}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#08111e,#122039);color:var(--txt);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header,main{max-width:1250px;margin:auto;padding-left:15px;padding-right:15px}header{padding-top:22px;padding-bottom:8px}h1{font-size:clamp(24px,4vw,34px);margin:0 0 6px}h2{font-size:19px;margin:0 0 12px}h3{font-size:15px;margin:0 0 8px}.muted,.note{color:var(--muted)}.note{font-size:13px}main{padding-top:8px;padding-bottom:45px;display:grid;gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:15px;box-shadow:0 8px 25px #0002}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px}.s12{grid-column:span 12}.s8{grid-column:span 8}.s6{grid-column:span 6}.s4{grid-column:span 4}.s3{grid-column:span 3}
+@media(max-width:760px){.s8,.s6,.s4,.s3{grid-column:span 12}}
+.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}.field{flex:1;min-width:125px}label{display:block;color:var(--muted);font-size:13px;margin:0 0 5px}
+input,select,button{font:inherit;color:var(--txt);background:#0c1728;border:1px solid var(--line);border-radius:10px;padding:10px 12px}input[type=number]{width:100%}button{cursor:pointer;background:#263b59;font-weight:650}button:hover{filter:brightness(1.14)}button.primary{background:#155b8c;border-color:#347eb6}button.good{background:#15543f;border-color:#277e60}button.danger{background:#642b3a;border-color:#984456}button.small{padding:6px 9px;font-size:13px}
+.metric{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:12px;min-width:0}.metric strong{font-size:22px;display:block}.metric small{color:var(--muted)}.pill{display:inline-flex;align-items:center;justify-content:center;min-width:35px;padding:6px 9px;border:1px solid #506985;border-radius:9px;background:#243750;font-weight:700}.history-entry{display:inline-flex;flex-direction:column;align-items:center;vertical-align:top;gap:1px;margin:0 0 3px 0;min-width:35px}.history-entry .pill{min-width:35px}.history-role{font-size:8px;line-height:1.05;font-weight:750;color:var(--muted);white-space:nowrap}.history-gap{font-size:8px;line-height:1.05;color:var(--muted);white-space:nowrap}.c1{color:#93c5fd}.c2{color:#fda4af}.c3{color:#86efac}.zero{color:#fcd34d}.goodtxt{color:var(--green)}.badtxt{color:var(--red)}.gold{color:var(--gold)}
+.status{padding:10px 12px;border:1px solid #365675;background:#132a40;border-radius:10px;margin-top:9px}.tablewrap{overflow:auto;max-height:430px;border:1px solid var(--line);border-radius:10px}table{width:100%;border-collapse:collapse;min-width:680px;font-size:13px}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{position:sticky;top:0;background:#1b2c45;color:#c7d7eb}.pills{display:flex;gap:6px;flex-wrap:wrap}.pad{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:9px}.pad button{padding:8px 2px}.pad .zeroBtn{background:#594b18}
+hr{border:0;border-top:1px solid var(--line);margin:14px 0}.hidden{display:none!important}.badge{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:3px 8px;font-size:12px;color:var(--muted)}.bar{height:9px;background:#273850;border-radius:8px;overflow:hidden;margin-top:5px}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--green))}
+details summary{cursor:pointer;font-weight:700;margin-bottom:10px}
+</style></head>
+<body>
+<header><h1>Analisador adaptativo de padrões e ausências</h1><div class="muted">Combina histórico de colunas, sequências, episódios de ausência, sugestões e avaliação retrospectiva de previsões.</div></header>
+<main>
+<section class="panel">
+ <div class="grid">
+  <div class="s8"><h2>1. Inserir resultado</h2><div class="row"><div class="field"><label for="num">Número sorteado (0 a 36)</label><input id="num" type="number" min="0" max="36" step="1" placeholder="Digite o número"></div><button class="primary" id="add">Registrar número</button><button class="small" id="undo">Desfazer último</button></div><div class="pad" id="pad"></div><p class="note">C1: 1,4,7…34 · C2: 2,5,8…35 · C3: 3,6,9…36 · zero não pertence a coluna. O sistema só analisa; não faz apostas.</p></div>
+  <div class="s4"><h2>Resumo</h2><div class="grid"><div class="s6 metric"><strong id="total">0</strong><small>Giros</small></div><div class="s6 metric"><strong id="zeros">0</strong><small>Zeros</small></div><div class="s12 metric"><strong id="last">—</strong><small>Último resultado</small></div></div></div>
+ </div><div id="msg" class="status hidden"></div>
+</section>
+
+<section class="panel">
+ <div class="row between"><h2>2. Histórico de resultados</h2><span class="note">Mais recente primeiro</span></div><div id="history" class="pills"><span class="muted">Nenhum resultado inserido.</span></div>
+</section>
+
+<section class="panel">
+ <h2>3. Sugestões adaptativas</h2>
+ <p class="note">As duas primeiras são as duas colunas distintas mais recentes. A terceira é a coluna restante e permanece visível. A análise mostra evidências históricas, sem presumir que uma coluna esteja “devendo”.</p>
+ <div class="grid">
+  <div class="s4 metric"><small>Principal 1 — mais recente</small><strong id="main1">—</strong><div id="main1sub" class="note"></div></div>
+  <div class="s4 metric"><small>Principal 2 — anterior distinta</small><strong id="main2">—</strong><div id="main2sub" class="note"></div></div>
+  <div class="s4 metric"><small>Terceira coluna — cobertura</small><strong id="third">—</strong><div id="thirdsub" class="note"></div></div>
+ </div>
+ <div id="thirdEvidence" class="status">Insira resultados para iniciar a análise.</div>
+ <div class="grid" id="colStats" style="margin-top:10px"></div>
+</section>
+
+<section class="panel">
+ <h2>4. Pesquisar sequências de colunas</h2>
+ <p class="note">Pesquise sequências de 3, 6, 9 ou 12 colunas. O programa localiza todas as ocorrências completas e mostra a coluna que saiu imediatamente depois. Zeros interrompem uma sequência.</p>
+ <div class="row">
+  <div class="field"><label for="plen">Tamanho</label><select id="plen"><option>3</option><option>6</option><option>9</option><option>12</option></select></div>
+  <button id="buildPattern">Criar sequência</button><button class="primary" id="runPattern">Pesquisar</button>
+ </div>
+ <div id="patternInputs" class="grid" style="margin-top:10px"></div>
+ <div id="patternSummary" class="status">Escolha uma sequência e pesquise.</div>
+ <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>#</th><th>Rodada inicial</th><th>Sequência encontrada</th><th>Próxima coluna</th></tr></thead><tbody id="patternRows"></tbody></table></div>
+</section>
+
+<section class="panel">
+ <h2>5. Banco histórico de ausências</h2>
+ <p class="note">Um episódio é o período entre uma saída de determinada coluna e a próxima saída dessa mesma coluna. Para avaliar “o que ocorreu depois de D giros ausente”, usamos o resultado que veio imediatamente após o Dº giro ausente em todos os episódios que chegaram a pelo menos D giros. Assim, episódios que só terminaram muito depois também entram no cálculo; isso evita contar apenas os casos que já retornaram em D giros.</p>
+ <div id="absenceCards" class="grid"></div>
+ <h3 style="margin-top:14px">Comparação da terceira coluna</h3><div id="thirdAbsenceDetail" class="status">Sem dados suficientes.</div>
+ <h3 style="margin-top:14px">Comparação do padrão recente de colunas</h3>
+ <p class="note">Compara as últimas colunas registradas com sequências exatamente iguais que já apareceram antes. Em cada repetição, verifica qual coluna saiu imediatamente depois e calcula quantas vezes a coluna de cobertura retornou. Exemplo: C2 → C2 → C3 ⇒ C2.</p>
+ <p class="note">Análise automática: a cada número registrado, o sistema compara sozinho os últimos padrões de 2, 3, 4, 5 e 6 colunas com todas as ocorrências anteriores completas. Não é necessário selecionar um padrão nem apertar botão.</p>
+ <div id="returnPatternEvidence" class="status">Insira resultados suficientes. As comparações aparecerão automaticamente.</div>
+ <h3 style="margin-top:14px">Histórico de quantos giros cada coluna ficou ausente antes de retornar</h3>
+ <p class="note">Mostra os intervalos completos encontrados no histórico. Exemplo: “3 giros: 4 vezes” significa que a coluna retornou após três resultados consecutivos de ausência em quatro episódios anteriores. A lista não é uma previsão.</p>
+ <div id="gapProfiles" class="grid"></div>
+ <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Coluna</th><th>Ausência atual</th><th>Casos exatos avaliáveis</th><th>Retornou no giro seguinte</th><th>Continuou ausente</th><th>Casos próximos ±2</th></tr></thead><tbody id="absenceRows"></tbody></table></div>
+</section>
+
+<section class="panel">
+ <h2>6. Reconhecimento de contextos anteriores</h2>
+ <p class="note">Compara o contexto recente com contextos anteriores de 3, 6, 9 ou 12 colunas. Mostra o que saiu depois das situações semelhantes. É uma análise descritiva: padrões passados não garantem repetição.</p>
+ <div class="row">
+  <div class="field"><label for="ctxlen">Tamanho do contexto</label><select id="ctxlen"><option>3</option><option>6</option><option>9</option><option>12</option></select></div>
+  <div class="field"><label for="similarity">Correspondência mínima</label><select id="similarity"><option value="100">100% — exata</option><option value="80">80%</option><option value="60" selected>60%</option><option value="40">40%</option></select></div>
+  <button class="primary" id="analyzeContext">Analisar contexto atual</button>
+ </div>
+ <div id="contextResult" class="status">Insira resultados e execute a análise.</div>
+</section>
+
+<section class="panel">
+ <h2>7. Registro automático de previsões</h2>
+ <p class="note">Após cada número inserido, o sistema fecha a previsão anterior com o resultado que acabou de sair e cria uma nova previsão com base apenas nos dados disponíveis naquele momento. Isso permite testar sem olhar para o futuro. Acerto da terceira coluna significa que o resultado caiu nela; acerto das duas principais é medido separadamente.</p>
+ <div class="grid">
+  <div class="s4 metric"><strong id="forecastCount">0</strong><small>Previsões avaliadas</small></div>
+  <div class="s4 metric"><strong id="thirdRate">—</strong><small>Acerto da terceira coluna</small></div>
+  <div class="s4 metric"><strong id="mainRate">—</strong><small>Acerto das duas principais</small></div>
+ </div>
+ <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Rodada prevista</th><th>Principais</th><th>Terceira</th><th>Ausência da terceira</th><th>Resultado seguinte</th><th>Terceira acertou?</th><th>Principais acertaram?</th></tr></thead><tbody id="forecastRows"></tbody></table></div>
+</section>
+
+<section class="panel">
+ <h2>8. Desempenho por condição de entrada</h2>
+ <p class="note">Avalia a previsão da terceira coluna quando ela estava ausente há pelo menos o limite indicado. “5+” inclui todos os casos com ausência de cinco giros ou mais; “10+” inclui dez ou mais. Cada previsão é contada uma vez em cada limite que satisfaz.</p>
+ <div class="tablewrap"><table><thead><tr><th>Condição de ausência</th><th>Previsões avaliadas</th><th>Acertos da terceira</th><th>Erros</th><th>Taxa de acerto</th><th>Referência 32,43%</th></tr></thead><tbody id="thresholdRows"></tbody></table></div>
+ <div class="note" style="margin-top:8px">A taxa é calculada com previsões registradas antes do resultado seguinte. Uma amostra pequena pode variar bastante; compare sempre quantidade de casos e taxa.</div>
+</section>
+
+<section class="panel">
+ <h2>9. Histórico detalhado por giro</h2>
+ <div class="tablewrap"><table><thead><tr><th>Rodada</th><th>Número</th><th>Coluna</th><th>Ausência C1</th><th>Ausência C2</th><th>Ausência C3</th><th>Últimas colunas anteriores</th></tr></thead><tbody id="detailRows"></tbody></table></div>
+</section>
+
+<section class="panel">
+ <h2>10. Prioridade manual (opcional)</h2>
+ <p class="note">Registre a coluna ou combinação que você decidiu acompanhar. O resultado seguinte será marcado como acerto/erro. O programa não registra valores financeiros.</p>
+ <div class="row"><div class="field"><label for="priority">Prioridade</label><select id="priority"><option value="">Selecione…</option><option value="1">Somente C1</option><option value="2">Somente C2</option><option value="3">Somente C3</option><option value="1,2">C1 + C2</option><option value="1,3">C1 + C3</option><option value="2,3">C2 + C3</option><option value="1,2,3">C1 + C2 + C3</option></select></div><button class="good" id="setPriority">Registrar mudança</button></div>
+ <div id="priorityStatus" class="status">Nenhuma prioridade ativa.</div>
+ <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Início</th><th>Colunas</th><th>Tentativas</th><th>Acertos</th><th>Erros</th><th>Fim</th></tr></thead><tbody id="priorityRows"></tbody></table></div>
+</section>
+
+<section class="panel">
+ <h2>11. Backup e dados</h2>
+ <div class="row"><button class="primary" id="backup">Baixar backup JSON</button><button id="csv">Exportar CSV</button><label class="field">Importar backup JSON<input id="import" type="file" accept=".json,application/json"></label><button class="danger" id="clear">Apagar todos os dados</button></div>
+ <p class="note">Dados salvos localmente neste navegador. Faça backup regularmente. O histórico importado de outra versão pode exigir adaptação; este programa importa backups deste formato.</p>
+</section>
+</main>
+<script>
+(()=>{'use strict';
+const KEY='roleta_adaptativa_completa_v3', $=id=>document.getElementById(id);
+let db={spins:[],forecasts:[],priorityEvents:[],activePriority:null};
+const col=n=>n===0?0:((n-1)%3)+1, cname=c=>c===0?'Zero':'C'+c, cls=c=>c===1?'c1':c===2?'c2':c===3?'c3':'zero';
+const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const pct=(a,b)=>b?(100*a/b).toFixed(1)+'%':'—';
+function msg(t){$('msg').textContent=t;$('msg').classList.remove('hidden');setTimeout(()=>$('msg').classList.add('hidden'),3200)}
+function save(){localStorage.setItem(KEY,JSON.stringify(db))}
+function load(){try{let x=JSON.parse(localStorage.getItem(KEY)||'null');if(x&&Array.isArray(x.spins)){db={...db,...x};db.spins.forEach((s,i)=>{s.col=Number.isInteger(s.col)?s.col:col(s.n);s.round=s.round||db.spins.length-i})}}catch(e){}}
+const chrono=()=>[...db.spins].reverse();
+function currentAbs(c){let n=0;for(const s of db.spins){if(s.col===c)break;n++}return n}
+function distinct(){let out=[];for(const s of db.spins){if(s.col&&!out.includes(s.col)){out.push(s.col);if(out.length===3)break}}return out}
+function thirdCandidate(){let d=distinct();return [1,2,3].find(c=>!d.slice(0,2).includes(c))||1}
+function lastIndex(c,a=chrono()){for(let i=a.length-1;i>=0;i--)if(a[i].col===c)return i;return -1}
+function avg(a){return a.length?a.reduce((x,y)=>x+y,0)/a.length:null}
+function med(a){if(!a.length)return null;let x=[...a].sort((a,b)=>a-b),m=Math.floor(x.length/2);return x.length%2?x[m]:(x[m-1]+x[m])/2}
+function episodes(c){
+ const a=chrono(),out=[];let prev=-1;
+ for(let i=0;i<a.length;i++)if(a[i].col===c){
+  if(prev>=0)out.push({start:prev+1,end:i-1,length:i-prev-1,returnIndex:i,complete:true,context:a.slice(Math.max(0,prev-5),prev).map(x=>x.col)});
+  prev=i;
+ }
+ if(prev<a.length-1)out.push({start:prev+1,end:a.length-1,length:a.length-prev-1,returnIndex:null,complete:false,context:a.slice(Math.max(0,prev-5),prev).map(x=>x.col)});
+ if(prev===-1&&a.length)out.push({start:0,end:a.length-1,length:a.length,returnIndex:null,complete:false,context:[]});
+ return out;
+}
+function gapProfile(c){
+ const completed=episodes(c).filter(e=>e.complete),counts={};
+ for(const e of completed)counts[e.length]=(counts[e.length]||0)+1;
+ return {completed,counts,sorted:Object.keys(counts).map(Number).sort((a,b)=>a-b)};
+}
+function thresholdOutcomes(c,d,tolerance=0){
+ if(d<0)return [];
+ const a=chrono(),out=[];
+ for(const ep of episodes(c)){
+  if(!ep.complete||ep.length<d)continue;
+  if(tolerance>0&&Math.abs(ep.length-d)>tolerance)continue;
+  const idx=ep.start+d;
+  if(idx<a.length)out.push({next:a[idx].col,episodeLength:ep.length,context:ep.context,round:a[idx].round});
+ }
+ return out;
+}
+function currentContext(k){const a=chrono();if(a.length<k)return null;return a.slice(-k).map(s=>s.col)}
+function sim(a,b){if(!a||!b||a.length!==b.length)return 0;let n=0;for(let i=0;i<a.length;i++)if(a[i]===b[i])n++;return n/a.length}
+function similarContexts(k,minPct){
+ const a=chrono(),cur=currentContext(k);if(!cur)return [];
+ const out=[];
+ for(let i=k;i<a.length;i++){const prior=a.slice(i-k,i).map(s=>s.col);const score=sim(cur,prior);if(score*100>=minPct){out.push({start:a[i-k].round,seq:prior,next:a[i].col,score})}}
+ return out;
+}
+function createForecast(){
+ const main=distinct().slice(0,2),third=thirdCandidate(),abs=currentAbs(third);
+ return {predictionRound:db.spins.length+1,main,third,thirdAbs:abs,result:null,thirdHit:null,mainHit:null,thresholds:[5,6,7,8,10].filter(x=>abs>=x)};
+}
